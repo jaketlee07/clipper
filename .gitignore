@@ -9,3 +9,9 @@ media/
 node_modules/
 npm-debug.log*
 .DS_Store
+
+# Your own campaigns and streamers stay on your machine; only the examples are shared
+campaigns/*
+!campaigns/example.json
+streamers/*
+!streamers/example.json

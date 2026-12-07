@@ -13,12 +13,12 @@ import { parseArgs, parseClock } from "../src/util.mjs";
 const campaign = {
   minSeconds: 15,
   maxSeconds: 60,
-  hashtags: ["#gta6", "#tomo"],
-  mentions: ["@tomo"],
+  hashtags: ["#gaming", "#streamer"],
+  mentions: ["@streamer"],
   captionMustInclude: [],
   bannedWords: ["sponsor"],
   disclosure: { caption: "#ad", onScreen: "Paid partnership" },
-  credit: "twitch.tv/tomo",
+  credit: "twitch.tv/streamer",
 };
 
 test("cuts stay inside the window and the length limits, on word boundaries", () => {
@@ -31,8 +31,8 @@ test("cuts stay inside the window and the length limits, on word boundaries", ()
 });
 
 test("caption gets the required tags, mention and disclosure added once", () => {
-  const caption = finalCaption({ caption: "He did not see that coming #GTA6" }, campaign);
-  assert.equal(caption, "He did not see that coming #GTA6 @tomo #ad #tomo");
+  const caption = finalCaption({ caption: "He did not see that coming #GAMING" }, campaign);
+  assert.equal(caption, "He did not see that coming #GAMING @streamer #ad #streamer");
 });
 
 test("lint flags missing on-screen disclosure, credit, length and banned words", () => {
@@ -42,7 +42,7 @@ test("lint flags missing on-screen disclosure, credit, length and banned words",
   assert.ok(bad.errors.some((e) => e.includes("on-screen disclosure")));
   assert.ok(bad.errors.some((e) => e.includes("credit")));
   assert.ok(bad.errors.some((e) => e.includes("sponsor")));
-  const good = lintClip({ start: 0, end: 30, hook: "He actually did it", caption: "wow", words: [{ text: "hi", start: 1, end: 2 }], onScreenDisclosure: "Paid partnership", credit: "twitch.tv/tomo", video: "a.mp4" }, campaign);
+  const good = lintClip({ start: 0, end: 30, hook: "He actually did it", caption: "wow", words: [{ text: "hi", start: 1, end: 2 }], onScreenDisclosure: "Paid partnership", credit: "twitch.tv/streamer", video: "a.mp4" }, campaign);
   assert.deepEqual(good.errors, []);
 });
 
@@ -71,9 +71,9 @@ test("facecam boxes scale to the VOD's size", () => {
 test("args and times", () => {
   assert.equal(parseClock("1:02:03"), 3723);
   assert.equal(parseClock("90"), 90);
-  const { flags, positional } = parseArgs(["vod.mp4", "--campaign", "tomo", "--no-render", "--from=10:00"]);
+  const { flags, positional } = parseArgs(["vod.mp4", "--campaign", "my-campaign", "--no-render", "--from=10:00"]);
   assert.deepEqual(positional, ["vod.mp4"]);
-  assert.deepEqual(flags, { campaign: "tomo", render: false, from: "10:00" });
+  assert.deepEqual(flags, { campaign: "my-campaign", render: false, from: "10:00" });
 });
 
 test("censor stars swearing only for campaigns that ask, and leaves look-alikes", async () => {

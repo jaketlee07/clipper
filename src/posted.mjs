@@ -1,8 +1,8 @@
-// After posting a clip: pings Discord with the Content Rewards submit link and a
+// After posting a clip: pings Discord with the campaign's submit link and a
 // live countdown to the 30-minute deadline, pings again at 20 minutes, and logs the
 // post for the metrics loop (media/posts.jsonl).
 //
-//   npm run posted -- <post link> --campaign tomo [--clip media/<job>/clips/01-x.mp4] [--window 30] [--no-remind]
+//   npm run posted -- <post link> --campaign my-campaign [--clip media/<job>/clips/01-x.mp4] [--window 30] [--no-remind]
 import { appendFileSync, mkdirSync } from "node:fs";
 import { loadCampaign } from "./config.mjs";
 import { discordConfigured, sendDiscord } from "./discord.mjs";

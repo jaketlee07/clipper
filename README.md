@@ -3,7 +3,7 @@
 Turns a streamer's VOD (or a file a campaign provides) into ranked, vertical, captioned clips for clipping campaigns, checks them against the campaign's rules, and pings Discord.
 
 ```
-npm run clip -- https://www.twitch.tv/videos/123456789 --campaign tomo --chat chat.json
+npm run clip -- https://www.twitch.tv/videos/123456789 --campaign my-campaign --chat chat.json
 ```
 
 1. **Ingest**: a local file, a Twitch VOD link (downloaded with yt-dlp; `--from`/`--to` grabs only part of it), or a direct link to a file. YouTube links are refused by default: downloading from YouTube goes against its terms even when a campaign allows clipping.
@@ -47,10 +47,10 @@ Anything that isn't for one campaign, or everything if it can't make channels, g
 ## After you post
 
 ```
-npm run posted -- https://www.tiktok.com/@you/video/123 --campaign tomo
+npm run posted -- https://www.tiktok.com/@you/video/123 --campaign my-campaign
 ```
 
-Pings Discord with the Content Rewards submit link and a live countdown to the 30-minute deadline, pings again with 10 minutes left, and logs the post to `media/posts.jsonl`. Content Rewards has no public API, so the submission itself stays manual.
+Pings Discord with the campaign's submit link (`submitUrl`) and a live countdown to the submit deadline (30 minutes by default; `--window` changes it), pings again with 10 minutes left, and logs the post to `media/posts.jsonl`. Submitting itself stays manual: Content Rewards, for one, has no public API for it.
 
 ## Setup
 
@@ -65,7 +65,7 @@ Whisper's model (574 MB) downloads on first use. Remotion downloads its own head
 
 ### A new campaign
 
-Copy `campaigns/example.json` to `campaigns/<name>.json` and fill it in from the brief. Every rule lives in that file, so each campaign gets its own:
+Copy `campaigns/example.json` to `campaigns/<name>.json` and fill it in from the brief. Git ignores your own campaign and streamer files, so they stay on your machine. Every rule lives in the campaign file, so each campaign gets its own:
 
 | Field | What it does |
 | --- | --- |
@@ -76,6 +76,7 @@ Copy `campaigns/example.json` to `campaigns/<name>.json` and fill it in from the
 | `bannedWords` | Lint fails a hook or caption that uses one. |
 | `censorCaptions`, `censorWords` | Star out swearing (plus your own words) in burned captions, the hook and the post caption. The audio is untouched. |
 | `visualRules` | What may not be on screen, in the brief's words ("No logos of any kind"). The frame check trims or drops footage that breaks them. |
+| `vocabulary` | Names and words the captions should spell right (the game, people who come up). Whisper gets them as a hint. |
 | `notes` | Free text Claude follows when picking moments and writing hooks. |
 
 ### A new streamer

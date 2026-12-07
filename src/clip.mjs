@@ -66,7 +66,7 @@ async function main() {
   writeFileSync(join(job.dir, "signals.json"), `${JSON.stringify({ used, buckets, candidates: list }, null, 2)}\n`);
 
   console.log(`3/7 Transcribing the moments`);
-  const how = await transcribeCandidates(job, list, { transcriptFile: flags.transcript, hint: [streamer.name, campaign.streamer, "GTA"].filter(Boolean).join(", ") });
+  const how = await transcribeCandidates(job, list, { transcriptFile: flags.transcript, hint: [streamer.name, campaign.streamer, ...campaign.vocabulary].filter(Boolean).join(", ") });
   console.log(`  ${how}`);
 
   console.log(`4/7 Ranking and writing hooks`);
