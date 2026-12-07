@@ -1,5 +1,6 @@
 // Checks the tools and keys the pipeline uses, without printing any key.
 //   npm run check
+import { campaignChannels } from "../src/discord.mjs";
 import { loadEnv } from "../src/env.mjs";
 import { has } from "../src/util.mjs";
 
@@ -25,6 +26,12 @@ for (const [key, label] of [["DISCORD_WEBHOOK_URL", "Discord #clips-ready webhoo
   const res = await fetch(env[key]);
   row(res.ok, label, res.ok ? `posts to channel ${(await res.json()).channel_id}` : `HTTP ${res.status}`);
 }
+
+if (env.DISCORD_BOT_TOKEN) {
+  const res = await fetch("https://discord.com/api/v10/users/@me", { headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } });
+  const own = Object.keys(campaignChannels());
+  row(res.ok, "Discord bot", res.ok ? `logged in as ${(await res.json()).username}; ${own.length ? `campaign channels for ${own.join(", ")}` : "no campaign channels yet (npm run bot makes them)"}` : `HTTP ${res.status}: check DISCORD_BOT_TOKEN`);
+} else row(null, "Discord bot", "not set: no live pings with Clip it buttons (npm run bot)");
 
 if (env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) {
   const res = await fetch("https://id.twitch.tv/oauth2/token", {

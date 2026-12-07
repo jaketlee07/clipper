@@ -1,11 +1,11 @@
-// After posting a clip: pings Discord with the Content Rewards submit link and a
+// After posting a clip: pings Discord with the campaign's submit link and a
 // live countdown to the 30-minute deadline, pings again at 20 minutes, and logs the
 // post for the metrics loop (media/posts.jsonl).
 //
-//   npm run posted -- <post link> --campaign tomo [--clip media/<job>/clips/01-x.mp4] [--window 30] [--no-remind]
+//   npm run posted -- <post link> --campaign my-campaign [--clip media/<job>/clips/01-x.mp4] [--window 30] [--no-remind]
 import { appendFileSync, mkdirSync } from "node:fs";
 import { loadCampaign } from "./config.mjs";
-import { discordConfigured, sendWebhook } from "./discord.mjs";
+import { discordConfigured, sendDiscord } from "./discord.mjs";
 import { MEDIA, parseArgs } from "./util.mjs";
 
 const { flags, positional } = parseArgs(process.argv.slice(2), ["remind"]);
@@ -33,7 +33,7 @@ async function main() {
     console.log("No Discord webhook set, so no reminder was sent.");
     return;
   }
-  await sendWebhook(
+  await sendDiscord(
     { content: `**Submit this ${platformOf(link)} post to ${campaign.name}** before <t:${deadline}:t> (<t:${deadline}:R>)\nPost: <${link}>\nSubmit: ${campaign.submitUrl ? `<${campaign.submitUrl}>` : "(add submitUrl to the campaign file)"}` },
     { which: "posted" },
   );
@@ -42,7 +42,7 @@ async function main() {
   const wait = (minutes - 10) * 60 * 1000;
   console.log(`Keeping this open to ping again at ${minutes - 10} minutes (Ctrl+C to skip).`);
   await new Promise((r) => setTimeout(r, wait));
-  await sendWebhook({ content: `⏰ **10 minutes left** to submit <${link}> to ${campaign.name} (<t:${deadline}:R>)` }, { which: "posted" });
+  await sendDiscord({ content: `⏰ **10 minutes left** to submit <${link}> to ${campaign.name} (<t:${deadline}:R>)` }, { which: "posted" });
 }
 
 main().catch((err) => {
