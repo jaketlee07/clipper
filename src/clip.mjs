@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { censorFor } from "./censor.mjs";
 import { claudeConfigured, totalSpent } from "./claude.mjs";
 import { loadCampaign, loadStreamer } from "./config.mjs";
-import { discordConfigured, notifyClipsReady } from "./discord.mjs";
+import { campaignChannels, discordConfigured, notifyClipsReady } from "./discord.mjs";
 import { ingest } from "./ingest.mjs";
 import { lintClip } from "./lint.mjs";
 import { pickClips, rehook } from "./pick.mjs";
@@ -110,10 +110,10 @@ async function main() {
 
   console.log(`7/7 Notifying`);
   if (flags.discord === false) console.log("  Discord skipped");
-  else if (!discordConfigured()) console.log("  No DISCORD_WEBHOOK_URL set, so no ping");
+  else if (!discordConfigured("ready", campaign.id)) console.log("  No DISCORD_WEBHOOK_URL set and no campaign channel, so no ping");
   else {
     await notifyClipsReady(job, out, { campaign, how: picked.how });
-    console.log("  Pinged #clips-ready");
+    console.log(`  Pinged ${campaignChannels()[campaign.id] ? `#${campaign.id}` : "#clips-ready"}`);
   }
 
   console.log(`\nDone in ${Math.round((Date.now() - started) / 1000)} s. Claude cost: about $${totalSpent().toFixed(2)}`);

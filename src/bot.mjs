@@ -15,8 +15,9 @@
 // Needs DISCORD_BOT_TOKEN in .env; see "The Discord bot" in the README.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ActionRowBuilder, ApplicationCommandOptionType, ButtonBuilder, ButtonStyle, Client, Events, GatewayIntentBits, MessageFlags } from "discord.js";
+import { ActionRowBuilder, ApplicationCommandOptionType, ButtonBuilder, ButtonStyle, ChannelType, Client, Events, GatewayIntentBits, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { loadCampaign, loadStreamer } from "./config.mjs";
+import { campaignChannels, saveCampaignChannels } from "./discord.mjs";
 import { loadEnv } from "./env.mjs";
 import { follow } from "./follow.mjs";
 import { liveStreams, twitchConfigured } from "./signals/twitch.mjs";
@@ -26,8 +27,9 @@ const STATE = `${MEDIA}bot.json`;
 // A new broadcast this soon after a followed one ended (a crash or a restart)
 // is followed without asking.
 const RECONNECT = 30 * 60 * 1000;
-// Permissions the bot needs: View Channel, Send Messages, Read Message History.
-const PERMISSIONS = 1024 + 2048 + 65536;
+// Permissions the bot needs: View Channel, Send Messages, Read Message History,
+// Manage Channels (to make each campaign's channel) and Attach Files (the clips).
+const PERMISSIONS = 1024 + 2048 + 65536 + 16 + 32768;
 
 const stamp = (text) => console.log(`[${new Date().toLocaleTimeString()}] ${text}`);
 const when = (iso, style = "t") => `<t:${Math.floor(new Date(iso).getTime() / 1000)}:${style}>`;
@@ -90,6 +92,11 @@ function watchedCampaigns() {
   return list;
 }
 
+// A campaign's channel name and description.
+export const channelName = (campaign) => campaign.id.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 100);
+export const channelTopic = (campaign) =>
+  cut([campaign.name, campaign.submitUrl && `Submit: ${campaign.submitUrl}`, campaign.rulesUrl && `Rules: ${campaign.rulesUrl}`].filter(Boolean).join(" · "), 1024);
+
 // The channel a Discord webhook posts to, so the bot can talk in the same one.
 async function webhookChannel(url) {
   const res = await fetch(url);
@@ -128,6 +135,47 @@ async function main() {
   const channel = await client.channels.fetch(channelId).catch(() => null);
   if (!channel?.isTextBased()) throw new Error(`The bot can't see channel ${channelId}. Invite it to your server with this link, then start it again:\n${invite}`);
 
+  // Each campaign gets its own channel under a "Campaigns" category, made the
+  // first time the bot sees the campaign (or an existing channel with its name).
+  // Renaming or moving them is fine. Without the permission to make channels,
+  // everything goes to the default channel.
+  const me = await channel.guild.members.fetchMe();
+  const lacking = [["Manage Channels", PermissionFlagsBits.ManageChannels], ["Attach Files", PermissionFlagsBits.AttachFiles]].filter(([, bit]) => !me.permissions.has(bit)).map(([name]) => name);
+  if (lacking.length) stamp(`The bot is missing ${lacking.join(" and ")}, so ${lacking.includes("Manage Channels") ? `campaigns can't get their own channels and everything goes to #${channel.name}` : "clips go through the webhook"}. Open this link and authorize again to fix it (no need to remove the bot first):\n  ${invite}`);
+  const channelFor = (campaignId) => client.channels.cache.get(campaignChannels()[campaignId]) ?? channel;
+
+  async function ensureChannels(watched) {
+    if (lacking.includes("Manage Channels")) return;
+    const map = campaignChannels();
+    const guild = channel.guild;
+    let changed = false;
+    for (const { campaign } of watched) {
+      const id = map[campaign.id];
+      if (id && client.channels.cache.has(id)) continue;
+      if (id) {
+        // Not cached yet (just started), or deleted. Only remake it if it's gone.
+        const found = await client.channels.fetch(id).catch((err) => (err.code === 10003 ? null : undefined));
+        if (found !== null) continue;
+      }
+      try {
+        let made = guild.channels.cache.find((c) => c.type === ChannelType.GuildText && c.name === channelName(campaign));
+        if (!made) {
+          const category =
+            guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && c.name.toLowerCase() === "campaigns") ??
+            (await guild.channels.create({ name: "Campaigns", type: ChannelType.GuildCategory }));
+          made = await guild.channels.create({ name: channelName(campaign), type: ChannelType.GuildText, parent: category.id, topic: channelTopic(campaign) });
+          stamp(`Made #${made.name} for ${campaign.name}.`);
+        }
+        map[campaign.id] = made.id;
+        changed = true;
+      } catch (err) {
+        stamp(`Couldn't make a channel for ${campaign.id}: ${err.message}`);
+      }
+    }
+    if (changed) saveCampaignChannels(map);
+  }
+  await ensureChannels(watchedCampaigns());
+
   const isLive = (streamId) => Boolean(state.streams[streamId] && !state.streams[streamId].endedAt);
   const campaignOf = (id) => {
     try {
@@ -143,15 +191,18 @@ async function main() {
     const body = payload(view(rec, campaignOf(campaignId), entry, { owner, live: isLive(streamId) }));
     try {
       if (entry.message) {
+        // Edited where it was posted, even if the campaign has a channel now.
+        const where = client.channels.cache.get(entry.channel) ?? channelFor(campaignId);
         try {
-          return await channel.messages.edit(entry.message, { ...body, allowedMentions: { parse: [] } });
+          return await where.messages.edit(entry.message, { ...body, allowedMentions: { parse: [] } });
         } catch (err) {
-          if (err.code !== 10008) throw err; // deleted: post it again
+          if (err.code !== 10008) throw err; // deleted, or in another channel: post it again
           entry.message = null;
         }
       }
-      const sent = await channel.send({ ...body, allowedMentions: { users: ping && owner ? [owner] : [] } });
-      entry.message = sent.id;
+      const target = channelFor(campaignId);
+      const sent = await target.send({ ...body, allowedMentions: { users: ping && owner ? [owner] : [] } });
+      Object.assign(entry, { message: sent.id, channel: target.id });
       save();
     } catch (err) {
       stamp(`Discord: couldn't ${entry.message ? "edit" : "post"} the message for ${campaignId}: ${err.message}`);
@@ -189,7 +240,7 @@ async function main() {
       .then(async (result) => {
         if (!result.over) return;
         entry.status = "done";
-        await channel.send({ content: `✅ ${rec.name}'s broadcast is over and clipped for ${campaign.name}: ${plural(entry.clips ?? 0, "clip")} from ${plural(entry.chunks ?? 0, "chunk")}.`, allowedMentions: { parse: [] } }).catch(() => {});
+        await channelFor(campaign.id).send({ content: `✅ ${rec.name}'s broadcast is over and clipped for ${campaign.name}: ${plural(entry.clips ?? 0, "clip")} from ${plural(entry.chunks ?? 0, "chunk")}.`, allowedMentions: { parse: [] } }).catch(() => {});
       })
       .catch((err) => {
         if (shuttingDown) return;
@@ -233,6 +284,7 @@ async function main() {
 
   async function poll() {
     const watched = watchedCampaigns();
+    await ensureChannels(watched).catch((err) => stamp(`Discord: ${err.message}`));
     const logins = [...new Set(watched.map((w) => w.login))];
     if (!logins.length) return;
     let live;
@@ -350,8 +402,8 @@ async function main() {
     ])
     .catch((err) => stamp(`Couldn't add /clipper (${err.message}). Re-invite the bot with this link to allow it: ${invite}`));
 
-  stamp(`Logged in as ${client.user.tag}, posting in #${channel.name}. Watching ${watchedCampaigns().map((w) => `twitch.tv/${w.login} (${w.campaign.id})`).join(", ") || "nothing yet"}.`);
-  stamp(`Invite link, if it isn't in your server yet: ${invite}`);
+  const own = watchedCampaigns().filter((w) => client.channels.cache.has(campaignChannels()[w.campaign.id]));
+  stamp(`Logged in as ${client.user.tag}. ${own.length ? `Campaign channels: ${own.map((w) => `#${client.channels.cache.get(campaignChannels()[w.campaign.id]).name}`).join(", ")}; anything else goes to` : "Posting in"} #${channel.name}. Watching ${watchedCampaigns().map((w) => `twitch.tv/${w.login} (${w.campaign.id})`).join(", ") || "nothing yet"}.`);
 
   // Pick up broadcasts that were being followed when the bot last stopped.
   for (const rec of Object.values(state.streams)) {

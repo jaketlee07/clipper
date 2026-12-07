@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { loadCampaign, loadStreamer } from "./config.mjs";
-import { discordConfigured, sendWebhook } from "./discord.mjs";
+import { discordConfigured, sendDiscord } from "./discord.mjs";
 import { recentVods, twitchConfigured } from "./signals/twitch.mjs";
 import { MEDIA, clock, parseArgs } from "./util.mjs";
 
@@ -155,7 +155,7 @@ export async function follow({ campaign, streamer, chunk = 1800, count = 3, ever
             save();
             break;
           }
-          if (discordConfigured()) await sendWebhook({ content: `⚠️ Follow: skipped ${clock(next.from)} to ${clock(next.to)} of VOD ${v.id} after ${MAX_TRIES} failed tries. Check the terminal.` }).catch((err) => log(`Discord: ${err.message}`));
+          if (discordConfigured("ready", campaign.id)) await sendDiscord({ content: `⚠️ Follow: skipped ${clock(next.from)} to ${clock(next.to)} of VOD ${v.id} after ${MAX_TRIES} failed tries. Check the terminal.` }, { campaign: campaign.id }).catch((err) => log(`Discord: ${err.message}`));
           s.done = next.to;
           s.tries = 0;
         }

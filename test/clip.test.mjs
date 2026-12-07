@@ -164,3 +164,18 @@ test("the bot's message offers the right buttons for each stage", async () => {
   assert.deepEqual(ids(view(rec, camp, { status: "ended" }, { live: false })), []);
   assert.match(view(rec, camp, { status: "done", chunks: 1, clips: 1 }, { live: false }).content, /1 chunk done, 1 clip\./);
 });
+
+test("a campaign's messages go to its own channel when it has one, and reminders to #posted", async () => {
+  const { route } = await import("../src/discord.mjs");
+  const { channelName, channelTopic } = await import("../src/bot.mjs");
+  const env = { DISCORD_BOT_TOKEN: "t", DISCORD_WEBHOOK_URL: "https://hook/ready", DISCORD_POSTED_WEBHOOK_URL: "https://hook/posted" };
+  const channels = { "my-campaign": "123" };
+  assert.deepEqual(route({ campaign: "my-campaign" }, env, channels), { channel: "123", fallback: "https://hook/ready" });
+  assert.deepEqual(route({ campaign: "other" }, env, channels), { webhook: "https://hook/ready" });
+  assert.deepEqual(route({ which: "posted", campaign: "my-campaign" }, env, channels), { webhook: "https://hook/posted" });
+  // Without the bot's token, the channel can't be used.
+  assert.deepEqual(route({ campaign: "my-campaign" }, { ...env, DISCORD_BOT_TOKEN: "" }, channels), { webhook: "https://hook/ready" });
+  assert.equal(route({ campaign: "other" }, { DISCORD_BOT_TOKEN: "t" }, channels), null);
+  assert.equal(channelName({ id: "My Campaign" }), "my-campaign");
+  assert.equal(channelTopic({ name: "My Campaign", submitUrl: "https://a", rulesUrl: "https://b" }), "My Campaign · Submit: https://a · Rules: https://b");
+});
